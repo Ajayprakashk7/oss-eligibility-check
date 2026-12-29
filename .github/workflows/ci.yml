@@ -1,0 +1,29 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [20, 22, 24]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - run: npm install --ignore-scripts --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm test
+      - name: Verify npm package contents include dist
+        run: |
+          npm pack --dry-run 2>&1 | tee pack.txt
+          grep -q "dist/cli.js" pack.txt
+          grep -q "dist/index.js" pack.txt
+      - name: CLI smoke test (help/version, no network)
+        run: |
+          node dist/cli.js --help
+          node dist/cli.js --version
