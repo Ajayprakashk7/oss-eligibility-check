@@ -1,1 +1,58 @@
-{"author":"Ajay Prakash","bin":{"oss-eligibility-check":"dist/cli.js"},"bugs":{"url":"https://github.com/Ajayprakashk7/oss-eligibility-check/issues"},"description":"Honestly measure progress toward Anthropic Claude for Open Source and OpenAI Codex for OSS bars from public GitHub and registry data. PASS/FAIL/UNKNOWN, never guessed.","devDependencies":{"@types/node":"^22.0.0","typescript":"^5.7.0"},"engines":{"node":">=20"},"exports":{".":{"import":"./dist/index.js","types":"./dist/index.d.ts"}},"files":["dist","README.md","LICENSE","CHANGELOG.md"],"homepage":"https://github.com/Ajayprakashk7/oss-eligibility-check#readme","keywords":["github","open-source","claude","anthropic","openai","codex","eligibility","maintainers","cli"],"license":"MIT","main":"dist/index.js","name":"oss-eligibility-check","repository":{"type":"git","url":"git+https://github.com/Ajayprakashk7/oss-eligibility-check.git"},"scripts":{"build":"tsc -p tsconfig.json","check":"node --experimental-strip-types src/cli.ts","prepack":"npm run build","test":"npm run build && node --test \"test/*.test.mjs\"","typecheck":"tsc -p tsconfig.json --noEmit"},"type":"module","types":"dist/index.d.ts","version":"1.0.0"}
+{
+  "author": "Ajay Prakash",
+  "bin": {
+    "oss-eligibility-check": "dist/cli.js"
+  },
+  "bugs": {
+    "url": "https://github.com/Ajayprakashk7/oss-eligibility-check/issues"
+  },
+  "description": "Honestly measure progress toward Anthropic Claude for Open Source and OpenAI Codex for OSS bars from public GitHub and registry data. PASS/FAIL/UNKNOWN, never guessed.",
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.7.0"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "exports": {
+    ".": {
+      "import": "./dist/index.js",
+      "types": "./dist/index.d.ts"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md"
+  ],
+  "homepage": "https://github.com/Ajayprakashk7/oss-eligibility-check#readme",
+  "keywords": [
+    "github",
+    "open-source",
+    "claude",
+    "anthropic",
+    "openai",
+    "codex",
+    "eligibility",
+    "maintainers",
+    "cli"
+  ],
+  "license": "MIT",
+  "main": "dist/index.js",
+  "name": "oss-eligibility-check",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Ajayprakashk7/oss-eligibility-check.git"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "check": "node --experimental-strip-types src/cli.ts",
+    "prepack": "npm run build",
+    "test": "npm run build && node --test test/",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "type": "module",
+  "types": "dist/index.d.ts",
+  "version": "1.0.0"
+}
