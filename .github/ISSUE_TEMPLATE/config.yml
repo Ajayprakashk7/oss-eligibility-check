@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Anthropic Claude for Open Source (official)
+    url: https://claude.com/contact-sales/claude-for-oss
+    about: Program terms and application — this tool is unofficial.
+  - name: OpenAI Codex for Open Source (official)
+    url: https://openai.com/form/codex-for-oss/
+    about: Program terms and application — this tool is unofficial.

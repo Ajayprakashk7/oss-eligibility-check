@@ -1,0 +1,80 @@
+name: "OSS Eligibility Check"
+description: "Measure progress toward Anthropic Claude for Open Source and OpenAI Codex for OSS bars from public GitHub and registry data. PASS/FAIL/UNKNOWN, never guessed."
+author: "Ajay Prakash"
+branding:
+  icon: "check-circle"
+  color: "green"
+inputs:
+  username:
+    description: "GitHub username to check (defaults to the repository owner)"
+    required: false
+    default: ${{ github.repository_owner }}
+  token:
+    description: "GitHub token to raise API rate limits (read-only public data is enough)"
+    required: false
+    default: ${{ github.token }}
+  packages:
+    description: "Space-separated package specs, e.g. 'npm:my-lib pypi:my_lib'"
+    required: false
+    default: ""
+  repos:
+    description: "How many top owned repos to crawl for contributors/releases"
+    required: false
+    default: "5"
+  require-eligible:
+    description: "Fail the job (exit 3) unless a measurable Anthropic scale bar is met"
+    required: false
+    default: "false"
+  output:
+    description: "Path to write the JSON report"
+    required: false
+    default: "oss-eligibility-report.json"
+outputs:
+  report-path:
+    description: "Path to the JSON report file"
+    value: ${{ steps.check.outputs.report-path }}
+  scale-bar-met:
+    description: "'true' when a measurable Anthropic scale bar is met"
+    value: ${{ steps.check.outputs.scale-bar-met }}
+runs:
+  using: "composite"
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 22
+    - name: Build oss-eligibility-check
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      run: |
+        npm install --ignore-scripts --no-audit --no-fund
+        npm run build
+    - name: Run eligibility check
+      id: check
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ inputs.token }}
+        INPUT_USERNAME: ${{ inputs.username }}
+        INPUT_PACKAGES: ${{ inputs.packages }}
+        INPUT_REPOS: ${{ inputs.repos }}
+        INPUT_REQUIRE: ${{ inputs.require-eligible }}
+        INPUT_OUTPUT: ${{ inputs.output }}
+      run: |
+        set -uo pipefail
+        args=("$INPUT_USERNAME" "--json" "--repos" "$INPUT_REPOS" "--output" "$INPUT_OUTPUT")
+        for spec in $INPUT_PACKAGES; do args+=("--package" "$spec"); done
+        if [ "$INPUT_REQUIRE" = "true" ]; then args+=("--require-eligible"); fi
+        node "${{ github.action_path }}/dist/cli.js" "${args[@]}"
+        code=$?
+        echo "report-path=$INPUT_OUTPUT" >> "$GITHUB_OUTPUT"
+        if [ -f "$INPUT_OUTPUT" ]; then
+          met=$(node -e "console.log(JSON.parse(require('fs').readFileSync(process.argv[1],'utf8')).anthropic.scaleBarMet)" "$INPUT_OUTPUT")
+          echo "scale-bar-met=$met" >> "$GITHUB_OUTPUT"
+          {
+            echo "## OSS eligibility — @$INPUT_USERNAME"
+            echo ""
+            echo "Measurable Anthropic scale bar met: **$met**"
+            echo ""
+            echo "Full JSON report: \`$INPUT_OUTPUT\` (upload it as an artifact to keep it)."
+          } >> "$GITHUB_STEP_SUMMARY"
+        fi
+        exit $code
