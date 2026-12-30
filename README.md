@@ -24,7 +24,7 @@ Not yet published to npm — clone and run (Node ≥ 20, zero runtime dependenci
 ```bash
 git clone https://github.com/Ajayprakashk7/oss-eligibility-check.git
 cd oss-eligibility-check
-npm install && npm run build
+npm ci --ignore-scripts && npm run build
 node dist/cli.js <github-username>
 ```
 
@@ -50,8 +50,11 @@ node dist/cli.js <username> --require-eligible       # exit 3 until a scale bar 
 
 Packages are also **auto-discovered** from your top repos — but counted only
 when registry metadata points back at your repo, so a same-named package
-owned by someone else is never claimed. Use `--package` for anything
-discovery misses, `--no-discover` to skip it, `--repos <n>` to widen the
+owned by someone else is never claimed. Explicit `--package` inputs must
+also match a public registry source URL to an observed owned, non-fork,
+non-archived repository; unverified downloads/dependents remain UNKNOWN.
+That match is supporting evidence, not proof of registry account ownership.
+Use `--package` for anything discovery misses, `--no-discover` to skip it, `--repos <n>` to widen the
 per-repo crawl (default 5).
 
 Exit codes: `0` report generated · `1` usage/fatal lookup error ·
@@ -66,7 +69,7 @@ Exit codes: `0` report generated · `1` usage/fatal lookup error ·
 | GitHub account ≥ 2 years | ✅ GitHub API |
 | Public OSS activity in last 90 days | ✅ Events + repo pushes |
 | OSI-licensed project | ✅ SPDX ids on owned repos |
-| 100+ merged PRs to repos you don't own (12 mo) | ✅ Search API, paginated, sample evidence links |
+| 100+ merged PRs to repos you don't own (12 mo) | ✅ Search API total count, bounded sample evidence links |
 | 20+ unique external contributors with merged PRs (12 mo) on one repo | ✅ Paginated closed-PR crawl of top repos, owner/bots excluded |
 | 500+ dependent repos / 100+ dependent packages | ✅ ecosyste.ms per package, deps.dev cross-check |
 | 200,000+ combined monthly downloads | ✅ npm, PyPI (pypistats), crates.io; RubyGems monthly is `UNKNOWN` (no public monthly API) |

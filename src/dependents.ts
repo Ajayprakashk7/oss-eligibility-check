@@ -31,6 +31,10 @@ export async function fetchDependents(
     depsDevDependentPackages: null,
     evidenceUrl: dependentsEvidenceUrl(pkg),
   };
+  if (!pkg.repoFullName) {
+    base.error = "Unverified package attribution; dependent metrics excluded.";
+    return base;
+  }
   const eco = await getJson<any>(
     fetchFn,
     `https://packages.ecosyste.ms/api/v1/registries/${ECOSYSTEME_REGISTRY[pkg.registry]}/packages/${encodeURIComponent(pkg.name)}`,

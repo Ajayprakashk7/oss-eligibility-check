@@ -3,6 +3,12 @@ import type { GitHubRepo, PackageEvidence, Registry } from "./types.ts";
 
 export const REGISTRIES: Registry[] = ["npm", "pypi", "crates", "rubygems"];
 
+/** PyPI project-name identity (PEP 503); preserve distinct names elsewhere. */
+export function packageKey(registry: Registry, name: string): string {
+  const normalized = registry === "pypi" ? name.toLowerCase().replace(/[-_.]+/g, "-") : name.toLowerCase();
+  return `${registry}:${normalized}`;
+}
+
 export function parsePackageSpec(spec: string): { registry: Registry; name: string } {
   const m = spec.match(/^(npm|pypi|crates|rubygems):(.+)$/i);
   if (!m) {
@@ -120,9 +126,9 @@ export async function fetchPackage(
   fetchFn: FetchFn,
   registry: Registry,
   name: string,
-  opts: { source: "explicit" | "discovered"; repoFullName: string | null; now: Date },
+  opts: { source: "explicit" | "discovered"; allowedRepos: ReadonlySet<string>; now: Date; verifiedMeta?: RegistryMeta },
 ): Promise<PackageEvidence | null> {
-  const meta = await fetchMeta(fetchFn, registry, name);
+  const meta = opts.verifiedMeta ?? await fetchMeta(fetchFn, registry, name);
   if (!meta.exists) {
     if (opts.source === "explicit") {
       return {
@@ -134,9 +140,17 @@ export async function fetchPackage(
     }
     return null; // discovery candidate simply does not exist
   }
+  if (!meta.repoSlug || !opts.allowedRepos.has(meta.repoSlug)) {
+    return opts.source === "explicit" ? {
+      registry, name, source: opts.source, repoFullName: null, version: null,
+      monthlyDownloads: null, totalDownloads: null,
+      evidenceUrl: packagePageUrl(registry, name),
+      error: "Unverified package attribution: registry source metadata does not match an owned non-fork, non-archived repository; excluded from eligibility metrics.",
+    } : null;
+  }
   const dl = await fetchMonthlyDownloads(fetchFn, registry, name, opts.now);
   return {
-    registry, name, source: opts.source, repoFullName: opts.repoFullName,
+    registry, name, source: opts.source, repoFullName: meta.repoSlug,
     version: meta.version,
     monthlyDownloads: dl.monthly,
     totalDownloads: meta.totalDownloads,
@@ -156,19 +170,19 @@ export async function discoverPackages(
   for (const repo of repos) {
     for (const registry of REGISTRIES) {
       const candidate = registry === "npm" ? repo.name.toLowerCase() : repo.name;
-      const key = `${registry}:${candidate.toLowerCase()}`;
+      const key = packageKey(registry, candidate);
       if (seen.has(key)) continue;
       seen.add(key);
       const meta = await fetchMeta(fetchFn, registry, candidate);
       if (!meta.exists) continue;
       if (meta.repoSlug !== repo.full_name.toLowerCase()) {
         warnings.push(
-          `${registry} package "${candidate}" exists but its metadata points to ${meta.repoSlug ?? "no GitHub repo"}, not ${repo.full_name} — not counted. Pass --package ${registry}:${candidate} if it is yours.`,
+          `${registry} package "${candidate}" exists but its metadata points to ${meta.repoSlug ?? "no GitHub repo"}, not ${repo.full_name} — not counted. Verify the registry source metadata before claiming adoption.`,
         );
         continue;
       }
       const pkg = await fetchPackage(fetchFn, registry, candidate, {
-        source: "discovered", repoFullName: repo.full_name, now,
+        source: "discovered", allowedRepos: new Set([repo.full_name.toLowerCase()]), now, verifiedMeta: meta,
       });
       if (pkg) found.push(pkg);
     }

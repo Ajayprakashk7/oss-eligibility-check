@@ -62,29 +62,21 @@ interface SearchResponse {
   items: Array<{ html_url: string }>;
 }
 
-/** Merged PRs to repos the user does not own, last 12 months. Paginated so we
- *  can show sample evidence URLs; total_count is the authoritative count. */
+/** Merged PRs to repos the user does not own, last 12 months.
+ *  Search total_count and first five sample URLs require just one request.
+ *  Preserve GitHub's incomplete-results flag rather than guessing. */
 export async function fetchExternalMergedPrs(
   gh: GitHubClient, username: string, now: Date,
 ): Promise<ExternalPrEvidence> {
   const since = isoDaysAgo(now, 365).slice(0, 10);
   const q = enc(`author:${username} type:pr is:merged -user:${username} merged:>=${since}`);
-  const sampleUrls: string[] = [];
-  let total: number | null = null;
-  let incomplete = false;
-  for (let page = 1; page <= 10; page++) {
-    const res = await gh.get<SearchResponse>(`/search/issues?q=${q}&per_page=100&page=${page}&sort=updated&order=desc`);
-    if (!res.ok || !res.data) {
-      return { count: null, incomplete: false, sampleUrls, error: res.error ?? `HTTP ${res.status}` };
-    }
-    total = res.data.total_count;
-    incomplete = incomplete || Boolean(res.data.incomplete_results);
-    for (const item of res.data.items ?? []) {
-      if (sampleUrls.length < 5) sampleUrls.push(item.html_url);
-    }
-    if ((res.data.items?.length ?? 0) < 100 || page * 100 >= total) break;
+  const res = await gh.get<SearchResponse>(`/search/issues?q=${q}&per_page=5&page=1&sort=updated&order=desc`);
+  if (!res.ok || !res.data || !Number.isSafeInteger(res.data.total_count) || res.data.total_count < 0 ||
+      !Array.isArray(res.data.items)) {
+    return { count: null, incomplete: false, sampleUrls: [], error: res.error ?? "Invalid or unavailable search response" };
   }
-  return { count: total, incomplete, sampleUrls };
+  return { count: res.data.total_count, incomplete: Boolean(res.data.incomplete_results),
+    sampleUrls: res.data.items.slice(0, 5).map(item => item.html_url) };
 }
 
 /** PRs the user reviewed in repos they don't own, last 12 months (discretionary-case signal). */
