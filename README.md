@@ -1,8 +1,6 @@
 # oss-eligibility-check
 
-![Illustrative eligibility check on the included synthetic profile](assets/readme-banner.png)
-
-*Excerpt of the included fictional fixture, not an actual person or program eligibility decision.*
+![oss-eligibility-check](assets/readme-banner.png)
 
 [![CI](https://github.com/Ajayprakashk7/oss-eligibility-check/actions/workflows/ci.yml/badge.svg)](https://github.com/Ajayprakashk7/oss-eligibility-check/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
@@ -152,7 +150,7 @@ never help inflate metrics: apply only on truthful evidence.
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). Good first issues are labelled;
+See [CONTRIBUTING.md](CONTRIBUTING.md). Start with a [good first issue](https://github.com/Ajayprakashk7/oss-eligibility-check/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22);
 new registries and output formats are welcome under the honesty rules.
 
 ## License
