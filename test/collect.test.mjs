@@ -106,3 +106,18 @@ test("collect: repo pagination beyond 100 repos", async () => {
   assert.equal(data.repos.length, 101);
   assert.equal(data.repoContributors[0].fullName, "example/last"); // most stars first
 });
+
+test("external merged count uses one bounded Search API response, even for many PRs", async () => {
+  const names=Array.from({length:100},(_,i)=>({html_url:`https://github.com/other/tool/pull/${i+1}`}));
+  const fetchFn=mockFetch([
+    ["/users/example/repos",200,[repo()]],
+    ["/users/example/events",200,[]],
+    [/search\/issues.*q=author/,200,{total_count:1000,incomplete_results:false,items:names}],
+    [/search\/issues.*reviewed-by/,200,{total_count:0,items:[]}],
+    ["/pulls?state=closed",200,[]],["/releases",200,[]],["/users/example",200,user],
+  ]);
+  const data=await collectProfile("example",{fetchFn,now:NOW,discover:false});
+  assert.equal(data.externalPrs.count,1000);
+  assert.equal(data.externalPrs.sampleUrls.length,5);
+  assert.equal(fetchFn.calls.filter(u=>u.includes("q=author")).length,1);
+});

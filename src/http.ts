@@ -58,15 +58,20 @@ export function isBotLogin(login: string, type?: string | null): boolean {
 
 /** Normalise a repository URL from registry metadata to "owner/repo" (lowercase), or null. */
 export function repoSlugFromUrl(url: string | null | undefined): string | null {
-  if (!url) return null;
-  const m = url
-    .trim()
-    .replace(/^git\+/, "")
-    .replace(/^git@github\.com:/i, "https://github.com/")
-    .replace(/\.git$/i, "")
-    .match(/github\.com[/:]([^/\s]+)\/([^/\s#?]+)/i);
-  if (!m) return null;
-  return `${m[1]}/${m[2]}`.toLowerCase();
+  if (typeof url !== "string" || !url) return null;
+  try {
+    const normalized = url.trim().replace(/^git\+/, "")
+      .replace(/^git@github\.com:/i, "ssh://git@github.com/");
+    const parsed = new URL(normalized);
+    if (parsed.hostname.toLowerCase() !== "github.com" || parsed.port ||
+        !["https:", "http:", "git:", "ssh:"].includes(parsed.protocol) ||
+        parsed.password || (parsed.username && !(parsed.protocol === "ssh:" && parsed.username === "git"))) return null;
+    const parts = parsed.pathname.split("/").filter(Boolean);
+    if (parts.length !== 2) return null;
+    const owner = parts[0], repo = parts[1].replace(/\.git$/i, "");
+    if (!/^[A-Za-z0-9-]+$/.test(owner) || !/^[A-Za-z0-9_.-]+$/.test(repo) || repo === "." || repo === "..") return null;
+    return `${owner}/${repo}`.toLowerCase();
+  } catch { return null; }
 }
 
 export const DAY_MS = 86_400_000;

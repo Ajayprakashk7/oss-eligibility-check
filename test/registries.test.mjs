@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { collectProfile, parsePackageSpec } from "../dist/index.js";
+import { collectProfile, evaluate, parsePackageSpec } from "../dist/index.js";
 import { NOW, mockFetch, repo } from "./helpers.mjs";
 
 const user = {
@@ -47,6 +47,7 @@ test("discovery counts only packages whose metadata points at the repo", async (
   assert.equal(data.packages[0].registry, "pypi");
   assert.equal(data.packages[0].monthlyDownloads, 4242);
   assert.equal(data.packages[0].source, "discovered");
+  assert.equal(fetchFn.calls.filter(u=>u.includes("pypi.org/pypi/tool/json")).length,1);
   assert.ok(data.warnings.some((w) => /not counted/.test(w)));
   assert.equal(data.dependents[0].dependentRepos, 12);
   assert.equal(data.dependents[0].depsDevDependentPackages, 4);
@@ -72,6 +73,7 @@ test("explicit packages: npm, crates daily-sum, rubygems monthly UNKNOWN", async
     }],
     ["packages.ecosyste.ms", 404, {}],
     ["api.deps.dev", 404, {}],
+    ["/users/example/repos",200,[repo({name:"my-lib",full_name:"example/my-lib"}),repo({name:"my-gem",full_name:"example/my-gem"})]],
     ...githubRoutes,
   ]);
   const data = await collectProfile("example", {
@@ -111,4 +113,55 @@ test("registry outage yields UNKNOWN downloads with error, no crash", async () =
   assert.equal(data.packages[0].monthlyDownloads, null);
   assert.ok(data.packages[0].error);
   assert.equal(data.dependents[0].dependentRepos, null);
+});
+
+test("explicit package cannot credit another maintainer's adoption", async () => {
+  const fetchFn = mockFetch([
+    ["registry.npmjs.org/foreign", 200, {"dist-tags":{latest:"1.0.0"}, repository:{url:"https://github.com/another-owner/foreign"}}],
+    ["api.npmjs.org/downloads", 200, {downloads:900000}],
+    ["packages.ecosyste.ms", 200, {dependent_repos_count:9000,dependent_packages_count:9000}],
+    ...githubRoutes,
+  ]);
+  const data = await collectProfile("example", {fetchFn,now:NOW,discover:false,packages:["npm:foreign"]});
+  assert.equal(data.packages[0].monthlyDownloads,null);
+  assert.equal(data.dependents[0].dependentRepos,null);
+  assert.equal(data.packages[0].repoFullName,null);
+  assert.match(data.packages[0].error,/unverified/i);
+  const report=evaluate(data,NOW);
+  assert.equal(report.anthropic.checks.find(x=>x.id==="downloads").verdict,"UNKNOWN");
+  assert.equal(report.anthropic.checks.find(x=>x.id==="dependents").verdict,"UNKNOWN");
+  assert.ok(!fetchFn.calls.some(u=>u.includes("api.npmjs.org/downloads")||u.includes("packages.ecosyste.ms")));
+});
+
+test("lookalike registry source URL does not verify a GitHub repository", async () => {
+  const fetchFn = mockFetch([
+    ["registry.npmjs.org/tool",200,{"dist-tags":{latest:"1.0.0"},repository:{url:"https://other.invalid/github.com/example/tool"}}],
+    ["api.npmjs.org/downloads",200,{downloads:900000}], ...githubRoutes,
+  ]);
+  const data=await collectProfile("example",{fetchFn,now:NOW,packages:["npm:tool"],discover:false});
+  assert.equal(data.packages[0].monthlyDownloads,null);
+  assert.equal(data.packages[0].repoFullName,null);
+});
+
+test("explicit PyPI normalized aliases count a verified owned package once", async () => {
+  const fetchFn=mockFetch([
+    ["pypi.org/pypi/",200,{info:{version:"1.0.0",home_page:"https://github.com/example/tool"}}],
+    ["pypistats.org",200,{data:{last_month:180000}}],
+    ...githubRoutes,
+  ]);
+  const data=await collectProfile("example",{fetchFn,now:NOW,discover:false,packages:["pypi:my_pkg","pypi:my-pkg","pypi:MY.PKG"]});
+  assert.equal(data.packages.length,1);
+  assert.equal(data.packages[0].repoFullName,"example/tool");
+  assert.equal(data.packages[0].monthlyDownloads,180000);
+  assert.equal(fetchFn.calls.filter(u=>u.includes("pypistats.org")).length,1);
+});
+
+test("arbitrary PyPI funding URL cannot attribute downloads to an owned repo",async()=>{
+  const fetchFn=mockFetch([
+    ["pypi.org/pypi/foreign/json",200,{info:{version:"1",project_urls:{Funding:"https://github.com/example/tool"}}}],
+    ["pypistats.org",200,{data:{last_month:999999}}],...githubRoutes
+  ]);
+  const data=await collectProfile("example",{fetchFn,now:NOW,discover:false,packages:["pypi:foreign"]});
+  assert.equal(data.packages[0].monthlyDownloads,null);
+  assert.ok(!fetchFn.calls.some(u=>u.includes("pypistats.org")));
 });

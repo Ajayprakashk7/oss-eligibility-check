@@ -59,7 +59,7 @@ export interface PackageEvidence {
   registry: Registry;
   name: string;
   source: "explicit" | "discovered";
-  /** Repo this package was matched to (discovered) or null (explicit, user-asserted). */
+  /** Repository matched by public registry metadata and observed owned non-fork repo list, or null if unverified. */
   repoFullName: string | null;
   version: string | null;
   /** Monthly downloads. Null = unknown/unavailable for this registry. */

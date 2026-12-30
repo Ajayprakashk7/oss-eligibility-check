@@ -4,7 +4,7 @@ import {
   fetchReviews12mo, fetchUserAndRepos, makeGitHubClient, topOwnedRepos,
 } from "./github.ts";
 import type { FetchFn } from "./http.ts";
-import { discoverPackages, fetchPackage, parsePackageSpec } from "./registries.ts";
+import { discoverPackages, fetchPackage, packageKey, parsePackageSpec } from "./registries.ts";
 import type { PackageEvidence, ProfileData } from "./types.ts";
 
 export interface CollectOptions {
@@ -47,17 +47,18 @@ export async function collectProfile(username: string, opts: CollectOptions = {}
 
   const packages: PackageEvidence[] = [];
   const seenPkg = new Set<string>();
+  const allowedRepos = new Set(repos.filter(r => !r.fork && !r.archived && r.owner.login.toLowerCase() === user.login.toLowerCase()).map(r => r.full_name.toLowerCase()));
   for (const spec of opts.packages ?? []) {
     const { registry, name } = parsePackageSpec(spec);
-    const key = `${registry}:${name.toLowerCase()}`;
+    const key = packageKey(registry, name);
     if (seenPkg.has(key)) continue;
     seenPkg.add(key);
-    const pkg = await fetchPackage(fetchFn, registry, name, { source: "explicit", repoFullName: null, now });
+    const pkg = await fetchPackage(fetchFn, registry, name, { source: "explicit", allowedRepos, now });
     if (pkg) packages.push(pkg);
   }
   if (opts.discover !== false) {
     for (const pkg of await discoverPackages(fetchFn, top, now, warnings)) {
-      const key = `${pkg.registry}:${pkg.name.toLowerCase()}`;
+      const key = packageKey(pkg.registry, pkg.name);
       if (seenPkg.has(key)) continue;
       seenPkg.add(key);
       packages.push(pkg);

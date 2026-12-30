@@ -1,30 +1,48 @@
 # oss-eligibility-check
 
-![oss-eligibility-check](assets/readme-banner.png)
-
 [![CI](https://github.com/Ajayprakashk7/oss-eligibility-check/actions/workflows/ci.yml/badge.svg)](https://github.com/Ajayprakashk7/oss-eligibility-check/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-Anthropic gives selected open-source maintainers **6 months of Claude Ultra**
-([Claude for Open Source](https://claude.com/contact-sales/claude-for-oss)).
-OpenAI gives selected maintainers **6 months of ChatGPT Pro**
-([Codex for Open Source](https://openai.com/form/codex-for-oss/)).
+**Measure open-source maintenance and adoption evidence without inventing
+numbers.** A local CLI and library gathers public GitHub and package-registry
+signals, reports unknowns explicitly, and prepares evidence for review.
 
-But who actually qualifies — and how far are you from each bar? Gathering
-that evidence by hand means GitHub search, per-repo PR crawls, four package
-registries, and dependent counts. This CLI + library does it in one run and
-tells you — honestly — where you stand: every check is `PASS`, `FAIL`, or
-`UNKNOWN`, with the gap to the bar and a concrete next action. **Unknowns are
-never guessed**; rate limits and missing data are reported as such.
+[Project site](https://ajayprakashk7.github.io/oss-eligibility-check/) ·
+[Source releases](https://github.com/Ajayprakashk7/oss-eligibility-check/releases) ·
+[Full synthetic example](examples/sample-report.md)
+
+### What a report actually tells you
+
+The following three checks come from the included offline, fictional profile
+generator, not the author's account or real adoption.
+
+| Verdict | Example evidence |
+|---|---|
+| **PASS** | Account age ≥ 2 years |
+| **FAIL** | 37 external merged PRs; 63 below the published scale bar |
+| **UNKNOWN** | OpenSSF criticality cannot be verified by this tool |
+
+Generate that exact sample after building, with no GitHub or registry calls:
+
+```sh
+node examples/generate-fixture-example.mjs
+```
+
+The tool reports observations, gaps and evidence links, not a guarantee of
+eligibility. The current program pages reviewed **30 December 2026** are
+[Claude for Open Source](https://claude.com/contact-sales/claude-for-oss)
+and [Codex for Open Source](https://openai.com/form/codex-for-oss/). Their
+published offers are six-month subscriptions for selected applicants, and
+selection remains discretionary. Recheck official terms before applying.
 
 ## Quick start
 
-Not yet published to npm — clone and run (Node ≥ 20, zero runtime dependencies):
+Build from source (Node.js 20 or newer, zero runtime dependencies):
 
 ```bash
 git clone https://github.com/Ajayprakashk7/oss-eligibility-check.git
 cd oss-eligibility-check
-npm install && npm run build
+npm ci --ignore-scripts && npm run build
 node dist/cli.js <github-username>
 ```
 
@@ -49,9 +67,12 @@ node dist/cli.js <username> --require-eligible       # exit 3 until a scale bar 
 ```
 
 Packages are also **auto-discovered** from your top repos — but counted only
-when registry metadata points back at your repo, so a same-named package
-owned by someone else is never claimed. Use `--package` for anything
-discovery misses, `--no-discover` to skip it, `--repos <n>` to widen the
+when registry source metadata points back at an observed repository you own.
+A same-named package without that connection is excluded. Explicit `--package` inputs must
+also match a public registry source URL to an observed owned, non-fork,
+non-archived repository; unverified downloads/dependents remain UNKNOWN.
+That match is supporting evidence, not proof of registry account ownership.
+Use `--package` for anything discovery misses, `--no-discover` to skip it, `--repos <n>` to widen the
 per-repo crawl (default 5).
 
 Exit codes: `0` report generated · `1` usage/fatal lookup error ·
@@ -66,7 +87,7 @@ Exit codes: `0` report generated · `1` usage/fatal lookup error ·
 | GitHub account ≥ 2 years | ✅ GitHub API |
 | Public OSS activity in last 90 days | ✅ Events + repo pushes |
 | OSI-licensed project | ✅ SPDX ids on owned repos |
-| 100+ merged PRs to repos you don't own (12 mo) | ✅ Search API, paginated, sample evidence links |
+| 100+ merged PRs to repos you don't own (12 mo) | ✅ Search API total count, bounded sample evidence links |
 | 20+ unique external contributors with merged PRs (12 mo) on one repo | ✅ Paginated closed-PR crawl of top repos, owner/bots excluded |
 | 500+ dependent repos / 100+ dependent packages | ✅ ecosyste.ms per package, deps.dev cross-check |
 | 200,000+ combined monthly downloads | ✅ npm, PyPI (pypistats), crates.io; RubyGems monthly is `UNKNOWN` (no public monthly API) |
@@ -78,7 +99,7 @@ tool reports indicative signals only: maintainer activity, adoption
 (stars/forks/followers/downloads/dependents), and maintenance evidence
 (releases, PR reviews, recent activity). Selection is discretionary.
 
-Honesty rules: forks never count toward adoption; truncated pagination and
+Honesty rules: fork metrics are excluded from owned-repository adoption; truncated pagination and
 incomplete search results are floors, not exact counts; a failed lookup is
 `UNKNOWN`, not zero.
 
@@ -156,3 +177,14 @@ new registries and output formats are welcome under the honesty rules.
 ## License
 
 [MIT](LICENSE)
+
+
+Report-level integrity: package and dependent signals are rechecked against the
+observed owned non-fork, non-archived GitHub repositories even when calling
+`evaluate(ProfileData)` directly. Conflicting duplicate evidence, malformed
+counts and orphan dependent metrics are excluded. PyPI source attribution
+does not infer ownership from arbitrary funding/issues links; stale or
+invalid crates.io download series are UNKNOWN. Public registry metadata is a
+source association, not evidence of legal ownership, independently verified
+publisher identity, or grant acceptance. Review each evidence URL before using
+numbers in an application.
