@@ -159,3 +159,14 @@ new registries and output formats are welcome under the honesty rules.
 ## License
 
 [MIT](LICENSE)
+
+
+Report-level integrity: package and dependent signals are rechecked against the
+observed owned non-fork, non-archived GitHub repositories even when calling
+`evaluate(ProfileData)` directly. Conflicting duplicate evidence, malformed
+counts and orphan dependent metrics are excluded. PyPI source attribution
+does not infer ownership from arbitrary funding/issues links; stale or
+invalid crates.io download series are UNKNOWN. Public registry metadata is a
+source association, not evidence of legal ownership, independently verified
+publisher identity, or grant acceptance. Review each evidence URL before using
+numbers in an application.

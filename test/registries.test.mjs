@@ -155,3 +155,13 @@ test("explicit PyPI normalized aliases count a verified owned package once", asy
   assert.equal(data.packages[0].monthlyDownloads,180000);
   assert.equal(fetchFn.calls.filter(u=>u.includes("pypistats.org")).length,1);
 });
+
+test("arbitrary PyPI funding URL cannot attribute downloads to an owned repo",async()=>{
+  const fetchFn=mockFetch([
+    ["pypi.org/pypi/foreign/json",200,{info:{version:"1",project_urls:{Funding:"https://github.com/example/tool"}}}],
+    ["pypistats.org",200,{data:{last_month:999999}}],...githubRoutes
+  ]);
+  const data=await collectProfile("example",{fetchFn,now:NOW,discover:false,packages:["pypi:foreign"]});
+  assert.equal(data.packages[0].monthlyDownloads,null);
+  assert.ok(!fetchFn.calls.some(u=>u.includes("pypistats.org")));
+});

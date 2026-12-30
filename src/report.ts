@@ -1,5 +1,6 @@
 import { DAY_MS, fmt } from "./http.ts";
-import type { Check, ProfileData, Report, Verdict } from "./types.ts";
+import { packageKey } from "./registries.ts";
+import type { Check, DependentEvidence, PackageEvidence, ProfileData, Report, Verdict } from "./types.ts";
 
 export const VERSION = "1.0.0";
 
@@ -44,9 +45,47 @@ function numericCheck(args: {
   };
 }
 
+function validCount(value: number | null): number | null {
+  return Number.isSafeInteger(value) && value! >= 0 ? value : null;
+}
+function sanitizeAdoption(data: ProfileData): {packages: PackageEvidence[]; dependents: DependentEvidence[]} {
+  const owned = new Set(data.repos.filter(r => !r.fork && !r.archived &&
+    r.owner.login.toLowerCase() === data.user.login.toLowerCase()).map(r=>r.full_name.toLowerCase()));
+  const packages = new Map<string, PackageEvidence>();
+  const deps = new Map<string, DependentEvidence>();
+  for (const p of data.packages) {
+    const key = packageKey(p.registry,p.name);
+    const attributable = Boolean(p.repoFullName && owned.has(p.repoFullName.toLowerCase()));
+    const clean: PackageEvidence = attributable ? {...p, monthlyDownloads:validCount(p.monthlyDownloads), totalDownloads:validCount(p.totalDownloads)}
+      : {...p, repoFullName:null, version:null, monthlyDownloads:null, totalDownloads:null,
+        error:"Unverified repository attribution; excluded from eligibility metrics."};
+    const existing = packages.get(key);
+    if (existing) {
+      if (existing.repoFullName?.toLowerCase() !== clean.repoFullName?.toLowerCase() ||
+          existing.monthlyDownloads !== clean.monthlyDownloads || existing.totalDownloads !== clean.totalDownloads) {
+        packages.set(key,{...existing,repoFullName:null,version:null,monthlyDownloads:null,totalDownloads:null,
+          error:"Conflicting duplicate package evidence; excluded from eligibility metrics."});
+      }
+    } else packages.set(key,clean);
+  }
+  for (const d of data.dependents) {
+    const key = packageKey(d.registry,d.name);
+    const attributable = Boolean(packages.get(key)?.repoFullName);
+    const clean = attributable ? {...d,dependentRepos:validCount(d.dependentRepos),dependentPackages:validCount(d.dependentPackages),depsDevDependentPackages:validCount(d.depsDevDependentPackages)}
+      : {...d,dependentRepos:null,dependentPackages:null,depsDevDependentPackages:null,error:"Unverified package or missing attribution; excluded."};
+    const existing=deps.get(key);
+    if(existing) {
+      if(existing.dependentRepos!==clean.dependentRepos||existing.dependentPackages!==clean.dependentPackages||existing.depsDevDependentPackages!==clean.depsDevDependentPackages)
+        deps.set(key,{...existing,dependentRepos:null,dependentPackages:null,depsDevDependentPackages:null,error:"Conflicting duplicate dependent evidence; excluded."});
+    } else deps.set(key,clean);
+  }
+  return {packages:[...packages.values()],dependents:[...deps.values()]};
+}
+
 export function evaluate(data: ProfileData, now: Date = new Date()): Report {
   const { user, repos } = data;
-  const own = repos.filter((r) => !r.fork);
+  const own = repos.filter((r) => !r.fork && r.owner.login.toLowerCase() === user.login.toLowerCase());
+  const adoption = sanitizeAdoption(data);
   const totalStars = own.reduce((s, r) => s + r.stargazers_count, 0);
   const totalForks = own.reduce((s, r) => s + r.forks_count, 0);
   const osi = own.filter((r) => r.license?.spdx_id && OSI_LICENSES.has(r.license.spdx_id));
@@ -60,7 +99,10 @@ export function evaluate(data: ProfileData, now: Date = new Date()): Report {
     : null;
 
   // --- contributors track ---
-  const contrib = data.repoContributors;
+  const activeOwn = new Set(own.filter(r=>!r.archived).map(r=>r.full_name.toLowerCase()));
+  const contrib = data.repoContributors.map(c=>activeOwn.has(c.fullName.toLowerCase())
+    ? {...c,uniqueExternal:validCount(c.uniqueExternal)}
+    : {...c,uniqueExternal:null,contributors:[],mergedPrs12mo:0,error:"Unverified active owned repository; excluded from eligibility metrics."});
   const bestContrib = [...contrib]
     .filter((c) => c.uniqueExternal !== null)
     .sort((a, b) => (b.uniqueExternal ?? 0) - (a.uniqueExternal ?? 0))[0] ?? null;
@@ -84,11 +126,11 @@ export function evaluate(data: ProfileData, now: Date = new Date()): Report {
   });
 
   // --- downloads track ---
-  const measuredPkgs = data.packages.filter((p) => p.monthlyDownloads !== null);
-  const combinedDownloads = data.packages.length === 0 ? null
+  const measuredPkgs = adoption.packages.filter((p) => p.monthlyDownloads !== null);
+  const combinedDownloads = adoption.packages.length === 0 ? null
     : measuredPkgs.length === 0 ? null
-    : measuredPkgs.reduce((s, p) => s + (p.monthlyDownloads ?? 0), 0);
-  const downloadsIncomplete = data.packages.some((p) => p.monthlyDownloads === null);
+    : validCount(measuredPkgs.reduce((s, p) => s + (p.monthlyDownloads ?? 0), 0));
+  const downloadsIncomplete = adoption.packages.some((p) => p.monthlyDownloads === null);
   const downloadsCheck = numericCheck({
     id: "downloads",
     label: `${fmt(BARS.monthlyDownloads)}+ combined monthly package downloads`,
@@ -98,16 +140,16 @@ export function evaluate(data: ProfileData, now: Date = new Date()): Report {
     floor: downloadsIncomplete,
     detail: `${fmt(combinedDownloads ?? 0)} combined monthly downloads across ${measuredPkgs.length} measured package(s): ` +
       measuredPkgs.map((p) => `${p.registry}:${p.name} ${fmt(p.monthlyDownloads!)}`).join(", ") +
-      (downloadsIncomplete ? `. ${data.packages.length - measuredPkgs.length} package(s) have no monthly figure and are excluded (floor).` : ""),
-    unknownDetail: data.packages.length === 0
+      (downloadsIncomplete ? `. ${adoption.packages.length - measuredPkgs.length} package(s) have no monthly figure and are excluded (floor).` : ""),
+    unknownDetail: adoption.packages.length === 0
       ? "No packages discovered from your top repos and none passed via --package. If you publish packages under different names, pass --package registry:name."
       : "Packages found but no registry returned a monthly download count.",
     action: "Publish/maintain packages where users already are (npm/PyPI/crates.io), get listed in ecosystem directories, and pass --package for anything discovery missed.",
-    evidence: data.packages.map((p) => p.evidenceUrl),
+    evidence: adoption.packages.map((p) => p.evidenceUrl),
   });
 
   // --- dependents track ---
-  const deps = data.dependents;
+  const deps = adoption.dependents;
   const bestDepRepos = deps.reduce<number | null>((m, d) =>
     d.dependentRepos === null ? m : Math.max(m ?? 0, d.dependentRepos), null);
   const bestDepPkgs = deps.reduce<number | null>((m, d) =>
@@ -121,7 +163,7 @@ export function evaluate(data: ProfileData, now: Date = new Date()): Report {
     dependentsVerdict = "PASS";
   } else if (bestDepRepos === null && bestDepPkgs === null) {
     dependentsVerdict = "UNKNOWN";
-  } else if ((combinedDepRepos ?? 0) >= BARS.dependentRepos || (combinedDepPkgs ?? 0) >= BARS.dependentPackages) {
+  } else if (deps.some(d => d.dependentRepos === null || d.dependentPackages === null) || (combinedDepRepos ?? 0) >= BARS.dependentRepos || (combinedDepPkgs ?? 0) >= BARS.dependentPackages) {
     dependentsVerdict = "UNKNOWN"; // bar may be per-project; combined-only is ambiguous
   } else {
     dependentsVerdict = "FAIL";
@@ -263,7 +305,7 @@ export function evaluate(data: ProfileData, now: Date = new Date()): Report {
       bestRepoContributors: bestContrib
         ? { fullName: bestContrib.fullName, uniqueExternal: bestContrib.uniqueExternal } : null,
       combinedMonthlyDownloads: combinedDownloads,
-      packagesChecked: data.packages.length,
+      packagesChecked: adoption.packages.length,
       topRepos: [...own].sort((a, b) => b.stargazers_count - a.stargazers_count).slice(0, 5)
         .map((r) => ({
           fullName: r.full_name, stars: r.stargazers_count, forks: r.forks_count,
@@ -280,9 +322,9 @@ export function evaluate(data: ProfileData, now: Date = new Date()): Report {
       checks: openaiChecks,
       note: "OpenAI Codex for Open Source publishes no numeric threshold; selected primary/core maintainers receive 6 months of ChatGPT Pro. Signals here are indicative, not a verdict.",
     },
-    packages: data.packages,
-    dependents: data.dependents,
-    repoContributors: data.repoContributors,
+    packages: adoption.packages,
+    dependents: adoption.dependents,
+    repoContributors: contrib,
     unknowns,
     warnings: data.warnings,
   };

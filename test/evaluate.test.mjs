@@ -147,3 +147,34 @@ test("openai signals include releases and reviews", () => {
   assert.match(maintenance.detail, /2 release\(s\)/);
   assert.match(maintenance.detail, /3 PR\(s\) reviewed/);
 });
+
+test("public evaluator never credits unlinked, conflicting or duplicate package metrics", () => {
+  const data=profileData({packages:[
+    pkg({name:"foreign",repoFullName:null,monthlyDownloads:999999}),
+    pkg({name:"also-foreign",repoFullName:"foreign/tool",monthlyDownloads:999999}),
+    pkg({registry:"pypi",name:"my_pkg",monthlyDownloads:150000}),
+    pkg({registry:"pypi",name:"my-pkg",monthlyDownloads:150000}),
+    pkg({name:"bad-counter",monthlyDownloads:-2}),
+    pkg({name:"conflict",monthlyDownloads:250000}),
+    pkg({name:"conflict",monthlyDownloads:1}),
+  ],dependents:[
+    {registry:"npm",name:"foreign",dependentRepos:999,dependentPackages:999,depsDevDependentPackages:null,evidenceUrl:"synthetic"},
+    {registry:"npm",name:"orphan",dependentRepos:999,dependentPackages:999,depsDevDependentPackages:null,evidenceUrl:"synthetic"}
+  ]});
+  const report=evaluate(data,NOW);
+  assert.equal(report.summary.combinedMonthlyDownloads,150000);
+  assert.equal(byId(report).downloads.verdict,"UNKNOWN");
+  assert.equal(byId(report).dependents.verdict,"UNKNOWN");
+  assert.equal(report.packages.find(p=>p.name==="foreign").monthlyDownloads,null);
+  assert.ok(report.dependents.every(d=>d.dependentRepos===null));
+});
+
+test("invalid or foreign contributor metrics cannot pass and overflowing totals remain unknown",()=>{
+  const r=evaluate(profileData({packages:[
+    pkg({name:"one",monthlyDownloads:Number.MAX_SAFE_INTEGER}),
+    pkg({name:"two",monthlyDownloads:Number.MAX_SAFE_INTEGER})
+  ],repoContributors:[{fullName:"foreign/tool",uniqueExternal:900,contributors:["synthetic"],mergedPrs12mo:900,truncated:false}]}),NOW);
+  assert.equal(byId(r).contributors.verdict,"UNKNOWN");
+  assert.equal(byId(r).downloads.verdict,"UNKNOWN");
+  assert.equal(r.summary.combinedMonthlyDownloads,null);
+});
